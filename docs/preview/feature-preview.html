@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>定时关机 · 新功能视觉预览</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 1680px;
+    height: 1170px;
+    overflow: hidden;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    color: #4A3A2E;
+  }
+
+  body {
+    position: relative;
+    background:
+      radial-gradient(920px 620px at 88% -8%, rgba(190, 227, 244, 0.62), transparent 70%),
+      radial-gradient(780px 560px at 2% 104%, rgba(246, 205, 104, 0.40), transparent 72%),
+      linear-gradient(150deg, #EDE5D7 0%, #E7DECD 48%, #EFE7DA 100%);
+  }
+
+  body::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg,
+      rgba(255,255,255,0.14) 0 64px,
+      rgba(120,91,67,0.028) 64px 90px,
+      rgba(255,255,255,0.08) 90px 142px,
+      rgba(120,91,67,0.02) 142px 176px);
+    pointer-events: none;
+  }
+
+  .sheet { position: relative; width: 1680px; height: 1170px; padding: 40px 64px 0; }
+
+  /* ---------- sheet header ---------- */
+  .sheet-head { display: flex; align-items: center; gap: 18px; height: 62px; }
+  .sheet-head img.brand { width: 56px; height: 56px; filter: drop-shadow(0 8px 12px rgba(83,62,40,.22)); }
+  .sheet-head h1 { margin: 0; font-size: 29px; letter-spacing: 1px; font-weight: 700; }
+  .sheet-head p { margin: 4px 0 0; font-size: 13.5px; color: #8D7B6B; letter-spacing: .4px; }
+  .sheet-tag {
+    margin-left: auto;
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: rgba(255, 251, 243, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 8px 20px rgba(122, 91, 67, 0.10);
+    font-size: 12.5px;
+    color: #7A6553;
+    letter-spacing: .5px;
+    white-space: nowrap;
+  }
+
+  /* ---------- cards ---------- */
+  .row { display: grid; gap: 22px; margin-top: 22px; align-items: stretch; }
+  .row.three { grid-template-columns: repeat(3, 1fr); margin-top: 26px; }
+  .row.bottom { grid-template-columns: 1.74fr 1fr; }
+
+  .card {
+    position: relative;
+    border-radius: 26px;
+    padding: 18px 20px 18px;
+    background: linear-gradient(160deg, rgba(255, 252, 246, 0.78), rgba(255, 249, 239, 0.56));
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow: 0 22px 40px -24px rgba(83, 62, 40, 0.40), 0 8px 18px rgba(83, 62, 40, 0.07), inset 0 1px 0 rgba(255,255,255,.92);
+  }
+
+  .card-cap { display: flex; align-items: center; gap: 9px; height: 26px; }
+  .card-cap .idx {
+    width: 24px; height: 24px; border-radius: 9px;
+    background: rgba(244, 196, 69, 0.34);
+    border: 1px solid rgba(255,255,255,.85);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: #7A5B2A; letter-spacing: .2px;
+  }
+  .card-cap .name { font-size: 14.5px; font-weight: 700; letter-spacing: .4px; color: #4A3A2E; }
+  .card-cap .meta { margin-left: auto; font-size: 11px; color: #937F6D; letter-spacing: .3px; white-space: nowrap; }
+
+  .desc {
+    margin: 4px 2px 0;
+    font-size: 12px;
+    line-height: 1.72;
+    color: #7A6553;
+    letter-spacing: .2px;
+    min-height: 42px;
+  }
+  .desc b { color: #4A3A2E; font-weight: 700; }
+
+  /* ---------- mini circle stage ---------- */
+  .mini-stage {
+    height: 432px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .mini-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+
+  .badge-wrap { position: relative; width: 260px; height: 260px; }
+  .badge {
+    position: absolute;
+    left: 12px; top: 12px;
+    width: 236px; height: 236px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 24%, #FFFDF8 0%, #F8F0E1 62%, #EFE1CB 100%);
+    box-shadow:
+      0 20px 34px -14px rgba(83, 62, 40, 0.50),
+      0 8px 16px rgba(83, 62, 40, 0.12),
+      inset 0 2px 0 rgba(255, 255, 255, 0.95);
+  }
+  .badge::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.80);
+    box-shadow: inset 0 0 0 1px rgba(122, 91, 67, 0.08);
+    pointer-events: none;
+  }
+  .badge .clip {
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #FBF5EA;
+  }
+  .badge .clip img {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 112%;
+    height: auto;
+    transform: translate(-50%, -50%);
+    display: block;
+  }
+
+  .ring-svg { position: absolute; inset: 0; width: 260px; height: 260px; pointer-events: none; }
+  .orbit-svg { position: absolute; left: 12px; top: 12px; width: 236px; height: 236px; pointer-events: none; }
+
+  .real-size { display: flex; align-items: center; gap: 11px; margin-top: 6px; }
+  .real-size .txt { font-size: 11px; line-height: 1.6; color: #937F6D; letter-spacing: .2px; }
+  .real-size .txt b { display: block; font-size: 11.5px; color: #5E4A3B; letter-spacing: .4px; }
+  .badge-mini-holder { position: relative; width: 104px; height: 104px; }
+  .badge-mini-holder .badge { left: 4px; top: 4px; width: 96px; height: 96px; }
+  .badge-mini-holder .badge .clip { inset: 2px; }
+  .badge-mini-holder .ring-svg { width: 104px; height: 104px; }
+
+  /* tooltip + cursor */
+  .tooltip {
+    position: relative;
+    margin-top: 12px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(255, 252, 246, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 10px 20px rgba(83, 62, 40, 0.16), inset 0 1px 0 rgba(255,255,255,.9);
+    font-size: 12px;
+    color: #5E4A3B;
+    letter-spacing: .3px;
+    white-space: nowrap;
+  }
+  .tooltip::before {
+    content: "";
+    position: absolute;
+    left: 50%; top: -5px;
+    width: 9px; height: 9px;
+    background: rgba(255, 252, 246, 0.98);
+    border-left: 1px solid rgba(255, 255, 255, 0.95);
+    border-top: 1px solid rgba(255, 255, 255, 0.95);
+    transform: translateX(-50%) rotate(45deg);
+  }
+  .cursor { position: absolute; width: 22px; height: 22px; filter: drop-shadow(0 3px 4px rgba(60,44,28,.35)); z-index: 5; }
+
+  .motion-tag {
+    position: absolute;
+    right: 0; top: 2px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(255, 249, 236, 0.88);
+    border: 1px dashed rgba(201, 146, 35, 0.55);
+    font-size: 10px;
+    color: #9A7330;
+    letter-spacing: .4px;
+    white-space: nowrap;
+  }
+
+  /* ---------- expanded widget ---------- */
+  .expanded-stage {
+    height: 432px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .widget-scale { position: relative; width: 317px; height: 423px; margin-top: 4px; }
+  .paper {
+    position: absolute; left: 0; top: 0;
+    width: 360px; height: 480px;
+    border-radius: 30px;
+    background-image: url("../../src/ShutdownWidget.App/Assets/paper-bg.png");
+    background-size: 360px 480px;
+    background-position: center;
+    box-shadow:
+      0 26px 46px -20px rgba(83, 62, 40, 0.46),
+      0 10px 20px rgba(83, 62, 40, 0.13),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    overflow: hidden;
+    transform: scale(0.88);
+    transform-origin: top left;
+  }
+
+  .head {
+    position: absolute;
+    left: 16px; right: 14px; top: 13px;
+    height: 34px;
+    display: flex; align-items: center;
+  }
+  .head .emblem { width: 30px; height: 30px; filter: drop-shadow(0 4px 6px rgba(83,62,40,.20)); }
+  .head .title { margin-left: 9px; font-size: 16px; font-weight: 700; letter-spacing: 1px; color: #4A3A2E; }
+  .head .spacer { flex: 1; }
+  .icon-btn {
+    width: 28px; height: 28px;
+    margin-left: 7px;
+    border-radius: 50%;
+    background: rgba(255, 253, 248, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 3px 8px rgba(122, 91, 67, 0.10), inset 0 1px 0 rgba(255,255,255,.75);
+    display: flex; align-items: center; justify-content: center;
+    color: #6B5544;
+  }
+  .icon-btn.pinned {
+    background: linear-gradient(180deg, #F9D35F, #F1BC35);
+    border-color: rgba(255,255,255,.72);
+    color: #4A3A2E;
+    box-shadow: 0 5px 12px rgba(226, 168, 40, 0.34), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .icon-btn svg { width: 14px; height: 14px; display: block; }
+  .callout-ring {
+    position: absolute;
+    left: 277px; top: 10px;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 2px dashed rgba(226, 168, 40, 0.95);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .glass {
+    position: absolute;
+    left: 14px; top: 60px;
+    width: 332px; height: 404px;
+    padding: 18px 18px 15px;
+    border-radius: 26px;
+    background: linear-gradient(158deg, rgba(255, 252, 246, 0.78) 0%, rgba(255, 249, 239, 0.62) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow:
+      0 12px 26px rgba(122, 91, 67, 0.11),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    overflow: hidden;
+  }
+
+  .eyebrow-row { display: flex; align-items: center; justify-content: space-between; height: 18px; }
+  .running-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .8px; color: #6F9058; }
+  .running-label i {
+    width: 7px; height: 7px; border-radius: 50%; background: #7FA864; display: block;
+    box-shadow: 0 0 0 4px rgba(127, 168, 100, 0.16);
+  }
+  .mini-tag { font-size: 10.5px; color: #9A8776; letter-spacing: .4px; }
+
+  .digits {
+    margin-top: 8px;
+    height: 58px;
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 51px;
+    font-weight: 700;
+    line-height: 58px;
+    letter-spacing: -0.8px;
+    color: #4A3A2E;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .subline { margin-top: 4px; font-size: 12px; color: #8D7B6B; letter-spacing: .3px; }
+
+  .progress-track {
+    margin-top: 14px;
+    height: 7px; border-radius: 999px;
+    background: rgba(74, 58, 46, 0.09);
+    overflow: hidden;
+  }
+  .progress-fill {
+    width: 38%; height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #F8D466, #EFB631);
+    box-shadow: 0 0 8px rgba(239, 182, 49, 0.4);
+  }
+  .progress-labels { margin-top: 6px; display: flex; justify-content: space-between; font-size: 10.5px; color: #9A8776; letter-spacing: .3px; }
+
+  .illustration-row {
+    margin-top: 2px;
+    height: 138px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2px 0 8px;
+  }
+  .tip { font-size: 11.5px; line-height: 1.75; color: #8D7B6B; letter-spacing: .3px; }
+  .tip b { display: block; color: #6B5544; font-weight: 700; font-size: 12px; margin-bottom: 2px; letter-spacing: .5px; }
+  .motif { height: 138px; width: auto; display: block; filter: drop-shadow(0 6px 10px rgba(122, 91, 67, 0.08)); }
+
+  .secondary {
+    margin-top: 8px;
+    width: 100%; height: 44px;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(122, 91, 67, 0.16);
+    box-shadow: 0 4px 12px rgba(122, 91, 67, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    color: #6B5544; font-size: 14px; font-weight: 600; letter-spacing: .8px;
+  }
+  .secondary svg { width: 13px; height: 13px; display: block; }
+  .run-hint { margin-top: 6px; height: 14px; text-align: center; font-size: 10.5px; color: #A08D7B; letter-spacing: .25px; }
+
+  /* ---------- tactile card ---------- */
+  .tactile-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 8px; }
+  .tile {
+    border-radius: 18px;
+    padding: 12px 12px 11px;
+    background: rgba(255, 253, 248, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 5px 12px rgba(122,91,67,.05);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .tile-cap { width: 100%; display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 13px; padding: 0 2px; }
+  .tile-cap .st { font-size: 12px; font-weight: 700; color: #5A4738; letter-spacing: .5px; }
+  .tile-cap .st i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  .tile-cap .meta { font-size: 9.5px; color: #9A8776; letter-spacing: .15px; white-space: nowrap; }
+  .tile-foot { margin-top: 13px; font-size: 10px; color: #968371; letter-spacing: .15px; text-align: center; line-height: 1.5; min-height: 15px; }
+
+  .tb {
+    width: 100%; max-width: 198px;
+    height: 46px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #F9D35F 0%, #F1BC35 100%);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    box-shadow: 0 8px 18px rgba(226, 168, 40, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.58);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    color: #4A3A2E; font-size: 14.5px; font-weight: 700; letter-spacing: 1px;
+    position: relative;
+  }
+  .tb svg { width: 15px; height: 15px; display: block; }
+  .tb.hover {
+    transform: translateY(-1px);
+    background: linear-gradient(180deg, #FBE17C 0%, #F3C445 100%);
+    box-shadow: 0 12px 22px rgba(226, 168, 40, 0.36), 0 0 0 4px rgba(249, 211, 95, 0.16), inset 0 1px 0 rgba(255,255,255,.65);
+  }
+  .tb.pressed {
+    transform: scale(0.96) translateY(1px);
+    background: linear-gradient(180deg, #F0C247 0%, #E5AD28 100%);
+    border-color: rgba(255, 255, 255, 0.36);
+    box-shadow: 0 2px 6px rgba(180, 128, 24, 0.34), inset 0 2px 5px rgba(122, 82, 10, 0.20);
+  }
+  .tb.release {
+    transform: scale(1.015);
+    background: linear-gradient(180deg, #FBE078 0%, #F3C549 100%);
+    box-shadow: 0 11px 22px rgba(226, 168, 40, 0.34), 0 0 0 5px rgba(249, 211, 95, 0.14), inset 0 1px 0 rgba(255,255,255,.62);
+  }
+
+  .small-tactile { display: flex; gap: 12px; margin-top: 14px; }
+  .sgroup {
+    flex: 1;
+    border-radius: 18px;
+    padding: 11px 12px 12px;
+    background: rgba(255, 253, 248, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+  }
+  .sgroup .lbl { font-size: 10.5px; color: #8D7B6B; letter-spacing: .3px; margin-bottom: 10px; white-space: nowrap; }
+  .sgroup .lbl b { color: #5A4738; font-weight: 700; }
+  .chips { display: flex; gap: 6px; align-items: center; height: 34px; }
+  .preset.s {
+    height: 34px; padding: 0 11px;
+    border-radius: 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11.5px; font-weight: 600; letter-spacing: .2px; color: #5E4A3B;
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 2px 6px rgba(122, 91, 67, 0.06), inset 0 1px 0 rgba(255,255,255,.7);
+    white-space: nowrap;
+  }
+  .preset.s.active {
+    color: #4A3A2E; font-weight: 700;
+    background: linear-gradient(180deg, #F9D35F 0%, #F1BC35 100%);
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow: 0 5px 12px rgba(226, 168, 40, 0.28), inset 0 1px 0 rgba(255,255,255,.55);
+  }
+  .preset.s.pressed {
+    color: #4A3A2E; font-weight: 700;
+    background: linear-gradient(180deg, #F0C247 0%, #E5AD28 100%);
+    border-color: rgba(255, 255, 255, 0.36);
+    box-shadow: 0 1px 4px rgba(180, 128, 24, 0.34), inset 0 2px 4px rgba(122, 82, 10, 0.20);
+    transform: scale(0.95) translateY(1px);
+  }
+
+  .icons { display: flex; align-items: center; height: 34px; gap: 8px; }
+  .icons .icon-btn { margin-left: 0; width: 30px; height: 30px; }
+  .icons .icon-btn.pressed {
+    transform: scale(0.90) translateY(1px);
+    background: linear-gradient(180deg, #F0C247 0%, #E5AD28 100%);
+    border-color: rgba(255,255,255,.4);
+    box-shadow: 0 1px 3px rgba(180, 128, 24, 0.34), inset 0 2px 4px rgba(122, 82, 10, 0.18);
+  }
+  .icons .icon-btn.pinned.pressed {
+    background: linear-gradient(180deg, #EDBF44 0%, #E2AA26 100%);
+  }
+  .icons .sep { width: 1px; height: 18px; background: rgba(122, 91, 67, 0.14); margin: 0 2px; }
+
+  .tiny-pair { display: flex; align-items: center; gap: 12px; height: 64px; }
+  .tiny-badge {
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    position: relative;
+    background: radial-gradient(circle at 34% 24%, #FFFDF8 0%, #F8F0E1 62%, #EFE1CB 100%);
+    box-shadow: 0 9px 15px -5px rgba(83, 62, 40, 0.46), 0 3px 7px rgba(83, 62, 40, 0.12), inset 0 1px 0 rgba(255,255,255,.95);
+    flex: none;
+  }
+  .tiny-badge .clip { position: absolute; inset: 2px; border-radius: 50%; overflow: hidden; background: #FBF5EA; }
+  .tiny-badge .clip img { position: absolute; left: 50%; top: 50%; width: 112%; height: auto; transform: translate(-50%, -50%); }
+  .tiny-badge.pressed {
+    transform: scale(0.94) translateY(1px);
+    box-shadow: 0 3px 6px -2px rgba(83, 62, 40, 0.42), inset 0 2px 4px rgba(122, 91, 67, 0.16);
+  }
+  .tiny-arrow { font-size: 12px; color: #B29B85; }
+
+  /* ---------- spec card ---------- */
+  .spec-list { margin: 10px 0 0; padding: 0; list-style: none; font-size: 11.8px; line-height: 1.78; color: #75614F; }
+  .spec-list li { position: relative; padding-left: 13px; letter-spacing: .15px; }
+  .spec-list li::before {
+    content: "";
+    position: absolute; left: 1px; top: 9px;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #E7BA48;
+    box-shadow: 0 0 0 2px rgba(244, 196, 69, 0.20);
+  }
+  .spec-list b { color: #4A3A2E; font-weight: 700; }
+  .spec-foot {
+    margin-top: 11px; padding-top: 10px;
+    border-top: 1px dashed rgba(122, 91, 67, 0.18);
+    font-size: 10.5px; color: #968371; letter-spacing: .2px; line-height: 1.6;
+  }
+
+  /* ---------- footer ---------- */
+  .footer-note {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 14px; padding: 0 8px;
+    font-size: 11.5px; color: #8D7B6B; letter-spacing: .35px;
+  }
+  .footer-note b { color: #6B5544; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="sheet-head">
+    <img class="brand" src="../../src/ShutdownWidget.App/Assets/app-icon.png" alt="">
+    <div>
+      <h1>定时关机 · 新功能预览</h1>
+      <p>默认小圆形态 × 小蜜蜂水彩双场景 × 按钮触感　|　开工前视觉确认稿，正式验收以真机截屏为准</p>
+    </div>
+    <div class="sheet-tag">WPF 原生小组件 · 单文件 exe · 预览稿</div>
+  </div>
+
+  <!-- ==================== TOP ROW ==================== -->
+  <div class="row three">
+    <!-- 01 idle mini -->
+    <section class="card">
+      <div class="card-cap">
+        <span class="idx">01</span>
+        <span class="name">默认启动 · 小圆（无倒计时）</span>
+        <span class="meta">场景 2 · 待机</span>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-wrap">
+          <div class="badge-wrap">
+            <div class="badge">
+              <div class="clip"><img src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt=""></div>
+            </div>
+          </div>
+          <div class="tooltip">定时关机 · 待设定 · 点击展开</div>
+          <svg class="cursor" style="right: 34px; top: 168px;" viewBox="0 0 24 24"><path d="M5 2.5l14.2 9.2-6.4 1.5 3.6 6.4-2.6 1.5-3.6-6.5-5.2 4.3z" fill="#FFFDF8" stroke="#4A3A2E" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="real-size">
+          <div class="badge-mini-holder">
+            <div class="badge">
+              <div class="clip"><img src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt=""></div>
+            </div>
+          </div>
+          <div class="txt"><b>实际尺寸</b>直径约 96 DIP · 上图为放大示意</div>
+        </div>
+      </div>
+      <p class="desc"><b>场景 2：</b>向日葵慢摆 · 水彩轻呼吸 · 小蜜蜂慢速悬停／8 字绕花。圆内不放文字，悬停以提示条告知状态与操作。</p>
+    </section>
+
+    <!-- 02 active mini -->
+    <section class="card">
+      <div class="card-cap">
+        <span class="idx">02</span>
+        <span class="name">倒计时中 · 小圆（有倒计时）</span>
+        <span class="meta">场景 1 · 绕花飞行</span>
+      </div>
+      <div class="mini-stage">
+        <div class="mini-wrap">
+          <div class="badge-wrap">
+            <div class="badge">
+              <div class="clip"><img src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt=""></div>
+            </div>
+            <!-- progress ring: 38% -->
+            <svg class="ring-svg" viewBox="0 0 260 260">
+              <defs>
+                <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#F9DA6C"/>
+                  <stop offset="1" stop-color="#E9AE27"/>
+                </linearGradient>
+              </defs>
+              <circle cx="130" cy="130" r="121" fill="none" stroke="rgba(74,58,46,0.10)" stroke-width="6"/>
+              <circle cx="130" cy="130" r="121" fill="none" stroke="url(#ringGrad)" stroke-width="6" stroke-linecap="round"
+                      stroke-dasharray="288.9 760.3" transform="rotate(-90 130 130)"/>
+            </svg>
+            <!-- orbit hint -->
+            <svg class="orbit-svg" viewBox="0 0 236 236">
+              <ellipse cx="126" cy="118" rx="84" ry="57" transform="rotate(-35 126 118)"
+                       fill="none" stroke="rgba(201,145,28,0.58)" stroke-width="1.7" stroke-dasharray="1 7" stroke-linecap="round"/>
+              <path d="M 42 116 L 34 123 L 45 126" fill="none" stroke="rgba(201,145,28,0.72)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="motion-tag">轨迹仅示意</div>
+          </div>
+          <div class="tooltip">倒计时 00:18:42 · 点击展开</div>
+          <svg class="cursor" style="right: 34px; top: 168px;" viewBox="0 0 24 24"><path d="M5 2.5l14.2 9.2-6.4 1.5 3.6 6.4-2.6 1.5-3.6-6.5-5.2 4.3z" fill="#FFFDF8" stroke="#4A3A2E" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="real-size">
+          <div class="badge-mini-holder">
+            <div class="badge">
+              <div class="clip"><img src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt=""></div>
+            </div>
+            <svg class="ring-svg" viewBox="0 0 260 260">
+              <circle cx="130" cy="130" r="121" fill="none" stroke="rgba(74,58,46,0.10)" stroke-width="15"/>
+              <circle cx="130" cy="130" r="121" fill="none" stroke="url(#ringGrad)" stroke-width="15" stroke-linecap="round"
+                      stroke-dasharray="288.9 760.3" transform="rotate(-90 130 130)"/>
+            </svg>
+          </div>
+          <div class="txt"><b>实际尺寸</b>直径约 96 DIP · 外缘细进度环 38%</div>
+        </div>
+      </div>
+      <p class="desc"><b>场景 1：</b>小蜜蜂围着向日葵飞行（扇翅、轻浮动，绕到花后会被花遮挡）；圆缘进度环同步 38%，悬停显示剩余时间。</p>
+    </section>
+
+    <!-- 03 expanded -->
+    <section class="card">
+      <div class="card-cap">
+        <span class="idx">03</span>
+        <span class="name">展开界面 · 新增「最小化」</span>
+        <span class="meta">点小圆展开 · 点最小化收回</span>
+      </div>
+      <div class="expanded-stage">
+        <div class="widget-scale">
+          <div class="paper">
+            <div class="head">
+              <img class="emblem" src="../../src/ShutdownWidget.App/Assets/app-icon.png" alt="">
+              <span class="title">定时关机</span>
+              <span class="spacer"></span>
+              <div class="icon-btn pinned" title="已置顶">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 6 3.5 3.5H6.5L10 9 9 3z"/><path d="M12 12.5V21"/></svg>
+              </div>
+              <div class="icon-btn" title="最小化">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M6 12h12"/></svg>
+              </div>
+              <div class="icon-btn" title="关闭">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </div>
+            </div>
+            <div class="callout-ring"></div>
+
+            <div class="glass">
+              <div class="eyebrow-row">
+                <span class="running-label"><i></i>关机倒计时中</span>
+                <span class="mini-tag">30 分钟计划</span>
+              </div>
+              <div class="digits">00:18:42</div>
+              <div class="subline">预计 23:45 关机</div>
+
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <div class="progress-labels"><span>已进行 38%</span><span>剩 18 分 42 秒</span></div>
+
+              <div class="illustration-row">
+                <div class="tip">
+                  <b>小提醒</b>
+                  到点前记得保存<br>手头正在做的事
+                </div>
+                <img class="motif" src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt="">
+              </div>
+
+              <div class="secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                取消关机
+              </div>
+              <div class="run-hint">关闭小组件会先确认并取消计划</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="desc"><b>展开 ↔ 收回：</b>标题栏在「置顶」和「关闭」之间新增「最小化」；倒计时在两种形态间连续不中断，位置记忆与置顶沿用规则。</p>
+    </section>
+  </div>
+
+  <!-- ==================== BOTTOM ROW ==================== -->
+  <div class="row bottom">
+    <!-- 04 tactile -->
+    <section class="card">
+      <div class="card-cap">
+        <span class="idx">04</span>
+        <span class="name">按钮触感 · 统一的按压手感</span>
+        <span class="meta">悬停抬升 · 按下缩沉 · 松手回弹</span>
+      </div>
+
+      <div class="tactile-grid">
+        <div class="tile">
+          <div class="tile-cap">
+            <span class="st"><i style="background:#C9B7A4"></i>静止</span>
+            <span class="meta">基准</span>
+          </div>
+          <div class="tb">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.3 6.3a7.5 7.5 0 1 0 9.4 0"/></svg>
+            开始倒计时
+          </div>
+          <div class="tile-foot">原样式 · 清晰边界</div>
+        </div>
+
+        <div class="tile">
+          <div class="tile-cap">
+            <span class="st"><i style="background:#F4C445"></i>悬停</span>
+            <span class="meta">上浮 1px · 变亮</span>
+          </div>
+          <div class="tb hover">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.3 6.3a7.5 7.5 0 1 0 9.4 0"/></svg>
+            开始倒计时
+          </div>
+          <div class="tile-foot">阴影变软变深 · 柔光扩散</div>
+        </div>
+
+        <div class="tile">
+          <div class="tile-cap">
+            <span class="st"><i style="background:#D99A1E"></i>按下</span>
+            <span class="meta">缩至 0.96 · 下沉 1px</span>
+          </div>
+          <div class="tb pressed">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.3 6.3a7.5 7.5 0 1 0 9.4 0"/></svg>
+            开始倒计时
+          </div>
+          <div class="tile-foot">底色加深 · 阴影收紧变淡 · 60–80ms</div>
+        </div>
+
+        <div class="tile">
+          <div class="tile-cap">
+            <span class="st"><i style="background:#9FBF84"></i>松开</span>
+            <span class="meta">回弹 ≈1.015 → 1.0</span>
+          </div>
+          <div class="tb release">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.3 6.3a7.5 7.5 0 1 0 9.4 0"/></svg>
+            开始倒计时
+          </div>
+          <div class="tile-foot">160–220ms 回弹 · 轻微过冲</div>
+        </div>
+      </div>
+
+      <div class="small-tactile">
+        <div class="sgroup">
+          <div class="lbl"><b>预设 chip</b>　静止 → 按下（0.95）</div>
+          <div class="chips">
+            <div class="preset s">15 分钟</div>
+            <div class="preset s active">30 分钟</div>
+            <div class="preset s pressed">1 小时</div>
+            <div class="preset s">2 小时</div>
+          </div>
+        </div>
+
+        <div class="sgroup">
+          <div class="lbl"><b>标题栏图标</b>　静止 → 按下（0.90）</div>
+          <div class="icons">
+            <div class="icon-btn pinned">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 6 3.5 3.5H6.5L10 9 9 3z"/><path d="M12 12.5V21"/></svg>
+            </div>
+            <div class="icon-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M6 12h12"/></svg>
+            </div>
+            <div class="icon-btn pressed">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M6 12h12"/></svg>
+            </div>
+            <div class="sep"></div>
+            <div class="icon-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </div>
+            <div class="icon-btn pressed">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="sgroup">
+          <div class="lbl"><b>小圆按钮</b>　静止 → 按下（0.94）</div>
+          <div class="tiny-pair">
+            <div class="tiny-badge">
+              <div class="clip"><img src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt=""></div>
+            </div>
+            <span class="tiny-arrow">→</span>
+            <div class="tiny-badge pressed">
+              <div class="clip"><img src="../../src/ShutdownWidget.App/Assets/watercolor-motif.png" alt=""></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 rules -->
+    <section class="card">
+      <div class="card-cap">
+        <span class="idx">05</span>
+        <span class="name">交互与验证规则</span>
+        <span class="meta">预览稿约定</span>
+      </div>
+      <ul class="spec-list">
+        <li><b>启动恒为小圆</b>，不记忆“上次展开”；点小圆展开完整界面。</li>
+        <li><b>点击 vs 拖动</b>：按住小圆拖动可移位，不误触展开；位置与展开态共用锚点。</li>
+        <li><b>展开 ↔ 收回</b>：标题栏新增「最小化」；倒计时、置顶、关闭确认沿用原逻辑。</li>
+        <li><b>场景 1（有倒计时）</b>：蜜蜂绕花飞行 + 扇翅 + 前后遮挡 + 圆缘进度环。</li>
+        <li><b>场景 2（无倒计时）</b>：花枝慢摆 + 水彩呼吸 + 蜜蜂慢速悬停。</li>
+        <li><b>触感覆盖全部按钮</b>：悬停/按下/回弹统一；禁用态不响应；默认无音效。</li>
+        <li><b>不卡顿设计</b>：仅用变换与透明度，隐藏即停；验收看实测帧间隔与长帧数。</li>
+        <li><b>真关机不自动测试</b>：按你的要求留给你自测；验收仍只做“启动 2 分钟计划 → 立即取消”。</li>
+      </ul>
+      <div class="spec-foot">验收将重新打包单文件 exe，在干净目录真机运行，交付实机截屏、帧间隔日志与更新后的验收报告。</div>
+    </section>
+  </div>
+
+  <div class="footer-note">
+    <span><b>预览稿说明：</b>本图为开工前视觉确认稿，示例时间与数值仅作展示；圆内轨迹、挤压与动画效果以实际动效为准。</span>
+    <span>正式验收将交付真实运行的 WPF 实机截屏</span>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- WinForms is only used for the tray icon; WPF owns DPI awareness through app.manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <AssemblyName>ShutdownWidget</AssemblyName>
+    <RootNamespace>ShutdownWidget.App</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>定时关机小组件</AssemblyTitle>
+    <Product>定时关机小组件</Product>
+    <Description>个人自用的桌面定时关机小组件</Description>
+    <Company>Personal</Company>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
+    <Copyright>个人自用</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\app-icon.png" />
+    <Resource Include="Assets\paper-bg.png" />
+    <Resource Include="Assets\watercolor-motif.png" />
+    <Resource Include="Assets\mini-base.png" />
+    <Resource Include="Assets\mini-bee.png" />
+    <Resource Include="Assets\mini-shadow.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShutdownWidget.Core\ShutdownWidget.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>定时关机 · 视觉预览</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 1540px;
+    height: 980px;
+    overflow: hidden;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    color: #4A3A2E;
+  }
+
+  body {
+    position: relative;
+    background:
+      radial-gradient(900px 620px at 86% -10%, rgba(190, 227, 244, 0.62), transparent 70%),
+      radial-gradient(760px 540px at 4% 104%, rgba(246, 205, 104, 0.42), transparent 72%),
+      linear-gradient(150deg, #EDE5D7 0%, #E7DECD 48%, #EFE7DA 100%);
+  }
+
+  body::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg,
+      rgba(255,255,255,0.14) 0 64px,
+      rgba(120,91,67,0.028) 64px 90px,
+      rgba(255,255,255,0.08) 90px 142px,
+      rgba(120,91,67,0.02) 142px 176px);
+    pointer-events: none;
+  }
+
+  .sheet { position: relative; width: 1540px; height: 980px; padding: 44px 76px 0; }
+
+  /* ---------- sheet header ---------- */
+  .sheet-head { display: flex; align-items: center; gap: 18px; height: 66px; }
+  .sheet-head img.brand { width: 58px; height: 58px; filter: drop-shadow(0 8px 12px rgba(83,62,40,.22)); }
+  .sheet-head h1 { margin: 0; font-size: 31px; letter-spacing: 1px; font-weight: 700; }
+  .sheet-head p { margin: 4px 0 0; font-size: 14px; color: #8D7B6B; letter-spacing: .4px; }
+  .sheet-tag {
+    margin-left: auto;
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: rgba(255, 251, 243, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 8px 20px rgba(122, 91, 67, 0.10);
+    font-size: 13px;
+    color: #7A6553;
+    letter-spacing: .6px;
+  }
+
+  /* ---------- preview columns ---------- */
+  .stage { display: flex; gap: 58px; margin-top: 40px; align-items: flex-start; }
+  .slot { width: 494px; }
+  .slot-cap { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+  .slot-cap .name { font-size: 15px; font-weight: 700; color: #5A4738; letter-spacing: .5px; }
+  .slot-cap .meta { font-size: 12px; color: #937F6D; letter-spacing: .3px; }
+
+  .widget-scale { width: 494px; height: 650px; position: relative; }
+  .widget-window {
+    position: absolute;
+    left: 0; top: 0;
+    width: 380px; height: 500px;
+    padding: 10px;
+    transform: scale(1.3);
+    transform-origin: top left;
+  }
+
+  .paper {
+    position: relative;
+    width: 360px; height: 480px;
+    border-radius: 30px;
+    background-image: url("../../assets/textures/paper-bg.png");
+    background-size: 360px 480px;
+    background-position: center;
+    box-shadow:
+      0 26px 46px -20px rgba(83, 62, 40, 0.46),
+      0 10px 20px rgba(83, 62, 40, 0.13),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    overflow: hidden;
+  }
+
+  /* ---------- header ---------- */
+  .head {
+    position: absolute;
+    left: 16px; right: 14px; top: 13px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+  }
+  .head .emblem { width: 30px; height: 30px; filter: drop-shadow(0 4px 6px rgba(83,62,40,.20)); }
+  .head .title { margin-left: 9px; font-size: 16px; font-weight: 700; letter-spacing: 1px; color: #4A3A2E; }
+  .head .spacer { flex: 1; }
+  .icon-btn {
+    width: 28px; height: 28px;
+    margin-left: 7px;
+    border-radius: 50%;
+    background: rgba(255, 253, 248, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 3px 8px rgba(122, 91, 67, 0.10), inset 0 1px 0 rgba(255,255,255,.75);
+    display: flex; align-items: center; justify-content: center;
+    color: #6B5544;
+  }
+  .icon-btn.pinned {
+    background: linear-gradient(180deg, #F9D35F, #F1BC35);
+    border-color: rgba(255,255,255,.72);
+    color: #4A3A2E;
+    box-shadow: 0 5px 12px rgba(226, 168, 40, 0.34), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .icon-btn svg { width: 14px; height: 14px; display: block; }
+
+  /* ---------- glass card ---------- */
+  .glass {
+    position: absolute;
+    left: 14px; top: 60px;
+    width: 332px; height: 404px;
+    padding: 18px 18px 15px;
+    border-radius: 26px;
+    background: linear-gradient(158deg, rgba(255, 252, 246, 0.78) 0%, rgba(255, 249, 239, 0.62) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow:
+      0 12px 26px rgba(122, 91, 67, 0.11),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    overflow: hidden;
+  }
+
+  .eyebrow-row { display: flex; align-items: center; justify-content: space-between; height: 18px; }
+  .eyebrow { font-size: 12px; letter-spacing: 1.6px; color: #8D7B6B; font-weight: 600; }
+  .state-pill {
+    display: flex; align-items: center; gap: 5px;
+    height: 19px; padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(122, 91, 67, 0.08);
+    color: #968371;
+    font-size: 10px; letter-spacing: .4px;
+  }
+  .state-pill i { width: 5px; height: 5px; border-radius: 50%; background: #C9B7A4; display: block; }
+  .running-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .8px; color: #6F9058; }
+  .running-label i {
+    width: 7px; height: 7px; border-radius: 50%; background: #7FA864; display: block;
+    box-shadow: 0 0 0 4px rgba(127, 168, 100, 0.16);
+  }
+  .mini-tag { font-size: 10.5px; color: #9A8776; letter-spacing: .4px; }
+
+  .digits {
+    margin-top: 6px;
+    height: 58px;
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 51px;
+    font-weight: 700;
+    line-height: 58px;
+    letter-spacing: -0.8px;
+    color: #4A3A2E;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .subline { margin-top: 3px; font-size: 12px; color: #8D7B6B; letter-spacing: .3px; }
+
+  /* ---------- idle controls ---------- */
+  .presets {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .preset {
+    height: 38px; border-radius: 13px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; letter-spacing: .4px; color: #5E4A3B;
+    background: rgba(255, 255, 255, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow: 0 2px 6px rgba(122, 91, 67, 0.05), inset 0 1px 0 rgba(255,255,255,.65);
+  }
+  .preset.active {
+    color: #4A3A2E; font-weight: 700;
+    background: linear-gradient(180deg, #F9D35F 0%, #F1BC35 100%);
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow: 0 6px 14px rgba(226, 168, 40, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .custom-row { margin-top: 12px; display: flex; gap: 10px; }
+  .field {
+    flex: 1; height: 48px;
+    padding: 0 8px 0 12px;
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(255, 255, 255, 0.52);
+    border: 1px solid rgba(255, 255, 255, 0.84);
+    box-shadow: 0 2px 6px rgba(122, 91, 67, 0.05), inset 0 1px 0 rgba(255,255,255,.65);
+  }
+  .field .f-label { font-size: 10px; color: #9A8776; line-height: 1.1; letter-spacing: .6px; }
+  .field .f-value {
+    font-family: "Segoe UI", sans-serif;
+    font-size: 18px; font-weight: 700; color: #4A3A2E; line-height: 1.1; margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stepper { display: flex; flex-direction: column; gap: 2px; }
+  .step {
+    width: 20px; height: 19px; border-radius: 7px;
+    background: rgba(244, 196, 69, 0.26);
+    display: flex; align-items: center; justify-content: center;
+    color: #6B5544;
+  }
+  .step svg { width: 9px; height: 9px; display: block; }
+
+  .primary {
+    margin-top: 14px;
+    width: 100%; height: 46px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #F9D35F 0%, #F1BC35 100%);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    box-shadow: 0 8px 18px rgba(226, 168, 40, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.58);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    color: #4A3A2E; font-size: 15px; font-weight: 700; letter-spacing: 1.2px;
+  }
+  .primary svg { width: 15px; height: 15px; display: block; }
+  .helper { margin-top: 4px; height: 16px; font-size: 11px; color: #A08D7B; text-align: center; letter-spacing: .2px; }
+  .helper.error { color: #B45F41; }
+
+  /* ---------- running controls ---------- */
+  .progress-track {
+    margin-top: 14px;
+    height: 7px; border-radius: 999px;
+    background: rgba(74, 58, 46, 0.09);
+    overflow: hidden;
+  }
+  .progress-fill {
+    width: 7.4%; height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #F8D466, #EFB631);
+    box-shadow: 0 0 8px rgba(239, 182, 49, 0.4);
+  }
+  .progress-labels { margin-top: 6px; display: flex; justify-content: space-between; font-size: 10.5px; color: #9A8776; letter-spacing: .3px; }
+
+  .illustration-row {
+    margin-top: 2px;
+    height: 138px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2px 0 8px;
+  }
+  .tip { font-size: 11.5px; line-height: 1.75; color: #8D7B6B; letter-spacing: .3px; }
+  .tip b { display: block; color: #6B5544; font-weight: 700; font-size: 12px; margin-bottom: 2px; letter-spacing: .5px; }
+  .motif { height: 138px; width: auto; display: block; filter: drop-shadow(0 6px 10px rgba(122, 91, 67, 0.08)); }
+
+  .secondary {
+    margin-top: 8px;
+    width: 100%; height: 44px;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(122, 91, 67, 0.16);
+    box-shadow: 0 4px 12px rgba(122, 91, 67, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    color: #6B5544; font-size: 14px; font-weight: 600; letter-spacing: .8px;
+  }
+  .secondary svg { width: 13px; height: 13px; display: block; }
+  .run-hint { margin-top: 6px; height: 14px; text-align: center; font-size: 10.5px; color: #A08D7B; letter-spacing: .25px; }
+
+  .slot-foot { margin-top: 14px; padding: 0 6px; font-size: 12px; color: #8D7B6B; letter-spacing: .3px; display: flex; justify-content: space-between; }
+
+  /* ---------- right spec panel ---------- */
+  .side {
+    width: 262px;
+    height: 650px;
+    border-radius: 28px;
+    padding: 24px 22px;
+    background: linear-gradient(160deg, rgba(255, 252, 246, 0.72), rgba(255, 249, 239, 0.50));
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 22px 40px -22px rgba(83, 62, 40, 0.40), 0 8px 18px rgba(83, 62, 40, 0.08), inset 0 1px 0 rgba(255,255,255,.9);
+  }
+  .side .kicker { font-size: 11px; letter-spacing: 2px; color: #9A8776; font-weight: 600; }
+  .side .icon-stage {
+    margin-top: 14px;
+    height: 186px;
+    border-radius: 24px;
+    background: radial-gradient(150px 120px at 72% 15%, rgba(190, 227, 244, 0.62), transparent 72%), #FBF4E8;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 6px 14px rgba(122,91,67,.06);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .side .icon-stage img { width: 142px; height: 142px; filter: drop-shadow(0 14px 16px rgba(83, 62, 40, 0.24)); }
+  .side h3 { margin: 14px 0 0; font-size: 14px; letter-spacing: .8px; }
+  .side .desc { margin: 5px 0 0; font-size: 11.5px; line-height: 1.7; color: #8D7B6B; }
+
+  .divider { height: 1px; background: rgba(122, 91, 67, 0.12); margin: 18px 0 16px; }
+
+  .swatches { display: flex; gap: 10px; margin-top: 12px; }
+  .swatch { width: 36px; text-align: center; font-size: 9px; color: #937F6D; font-family: "Segoe UI", sans-serif; letter-spacing: .1px; }
+  .swatch i {
+    display: block; width: 30px; height: 30px; border-radius: 50%; margin: 0 auto 6px;
+    border: 2px solid rgba(255,255,255,.86);
+    box-shadow: 0 4px 8px rgba(83,62,40,.16);
+  }
+  .spec-list { margin: 14px 0 0; padding: 0; list-style: none; font-size: 11.5px; line-height: 1.95; color: #7A6553; }
+  .spec-list b { color: #4A3A2E; font-weight: 600; }
+
+  .footer-note {
+    position: absolute;
+    left: 76px; right: 76px; bottom: 30px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: #8D7B6B; letter-spacing: .4px;
+  }
+  .footer-note b { color: #6B5544; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="sheet-head">
+    <img class="brand" src="../../assets/icon/app-icon-256.png" alt="">
+    <div>
+      <h1>定时关机 · 视觉预览</h1>
+      <p>水彩奶油底 × 磨砂玻璃卡片　|　静态设计稿，界面落地后以真机截屏验收</p>
+    </div>
+    <div class="sheet-tag">WPF 原生桌面小组件 · 360 × 480</div>
+  </div>
+
+  <div class="stage">
+    <!-- ============ IDLE ============ -->
+    <div class="slot">
+      <div class="slot-cap">
+        <span class="name">01　空闲态 · 选时长</span>
+        <span class="meta">默认置顶 · 可拖动</span>
+      </div>
+      <div class="widget-scale">
+        <div class="widget-window">
+          <div class="paper">
+            <div class="head">
+              <img class="emblem" src="../../assets/icon/app-icon-256.png" alt="">
+              <span class="title">定时关机</span>
+              <span class="spacer"></span>
+              <div class="icon-btn pinned" title="已置顶">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 6 3.5 3.5H6.5L10 9 9 3z"/><path d="M12 12.5V21"/></svg>
+              </div>
+              <div class="icon-btn" title="关闭">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </div>
+            </div>
+
+            <div class="glass">
+              <div class="eyebrow-row">
+                <span class="eyebrow">距离关机</span>
+                <span class="state-pill"><i></i>待设定</span>
+              </div>
+              <div class="digits">00:30:00</div>
+              <div class="subline">预计 23:45 关机</div>
+
+              <div class="presets">
+                <div class="preset">15 分钟</div>
+                <div class="preset active">30 分钟</div>
+                <div class="preset">1 小时</div>
+                <div class="preset">2 小时</div>
+              </div>
+
+              <div class="custom-row">
+                <div class="field">
+                  <div>
+                    <div class="f-label">小时</div>
+                    <div class="f-value">0</div>
+                  </div>
+                  <div class="stepper">
+                    <div class="step"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2v8M2 6h8"/></svg></div>
+                    <div class="step"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 6h8"/></svg></div>
+                  </div>
+                </div>
+                <div class="field">
+                  <div>
+                    <div class="f-label">分钟</div>
+                    <div class="f-value">30</div>
+                  </div>
+                  <div class="stepper">
+                    <div class="step"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2v8M2 6h8"/></svg></div>
+                    <div class="step"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 6h8"/></svg></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.3 6.3a7.5 7.5 0 1 0 9.4 0"/></svg>
+                开始倒计时
+              </div>
+              <div class="helper"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="slot-foot">
+        <span>点选预设或输入时/分 → 大数字预览 → 开始</span>
+        <span>不对 App 做强杀</span>
+      </div>
+    </div>
+
+    <!-- ============ RUNNING ============ -->
+    <div class="slot">
+      <div class="slot-cap">
+        <span class="name">02　运行态 · 倒计时</span>
+        <span class="meta">可一键取消 · 到点自动关机</span>
+      </div>
+      <div class="widget-scale">
+        <div class="widget-window">
+          <div class="paper">
+            <div class="head">
+              <img class="emblem" src="../../assets/icon/app-icon-256.png" alt="">
+              <span class="title">定时关机</span>
+              <span class="spacer"></span>
+              <div class="icon-btn pinned" title="已置顶">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 6 3.5 3.5H6.5L10 9 9 3z"/><path d="M12 12.5V21"/></svg>
+              </div>
+              <div class="icon-btn" title="关闭">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </div>
+            </div>
+
+            <div class="glass">
+              <div class="eyebrow-row">
+                <span class="running-label"><i></i>关机倒计时中</span>
+                <span class="mini-tag">30 分钟计划</span>
+              </div>
+              <div class="digits">00:27:47</div>
+              <div class="subline">预计 23:45 关机</div>
+
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <div class="progress-labels"><span>已进行 7%</span><span>剩 27 分 47 秒</span></div>
+
+              <div class="illustration-row">
+                <div class="tip">
+                  <b>小提醒</b>
+                  到点前记得保存<br>手头正在做的事
+                </div>
+                <img class="motif" src="../../assets/illustrations/watercolor-motif.png" alt="">
+              </div>
+
+              <div class="secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                取消关机
+              </div>
+              <div class="run-hint">关闭小组件会先确认并取消计划</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="slot-foot">
+        <span>倒计时按绝对截止时间计算，不随刷新漂移</span>
+        <span>取消 = 系统 shutdown /a</span>
+      </div>
+    </div>
+
+    <!-- ============ SPEC PANEL ============ -->
+    <div class="side">
+      <div class="kicker">APP 图标</div>
+      <div class="icon-stage"><img src="../../assets/icon/app-icon-256.png" alt=""></div>
+      <h3>黄色计时环 × 电源符号</h3>
+      <p class="desc">奶油底与天蓝水彩晕染，暖棕电源竖线嵌入向日葵黄圆环；无文字，小尺寸仍清晰。</p>
+
+      <div class="divider"></div>
+
+      <div class="kicker">色板</div>
+      <div class="swatches">
+        <div class="swatch"><i style="background:#F4C445"></i>F4C445</div>
+        <div class="swatch"><i style="background:#BFE3F4"></i>BFE3F4</div>
+        <div class="swatch"><i style="background:#F6EEDD"></i>F6EEDD</div>
+        <div class="swatch"><i style="background:#7FA864"></i>7FA864</div>
+        <div class="swatch"><i style="background:#4A3A2E"></i>4A3A2E</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="kicker">界面规则</div>
+      <ul class="spec-list">
+        <li><b>卡片</b>　360 × 480 · 圆角 30px</li>
+        <li><b>层级</b>　纸底 → 玻璃卡 → 控件</li>
+        <li><b>数字</b>　Segoe UI 等宽 · 51px</li>
+        <li><b>字体</b>　微软雅黑 UI</li>
+        <li><b>只做</b>　定时关机 + 倒计时</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    <span><b>预览稿说明：</b>本图为开工前的视觉确认稿，示例时间与数值仅作展示。</span>
+    <span>正式验收将交付真实运行的 WPF 实机截屏</span>
+  </div>
+</div>
+</body>
+</html>
