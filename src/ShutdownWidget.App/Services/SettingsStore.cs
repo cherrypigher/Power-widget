@@ -12,6 +12,8 @@ public sealed class AppSettings
     public double? Top { get; set; }
 
     public bool Topmost { get; set; } = true;
+
+    public bool TrayHintShown { get; set; }
 }
 
 public sealed class SettingsStore

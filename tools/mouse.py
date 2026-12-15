@@ -11,6 +11,8 @@ except Exception:
 u = ctypes.windll.user32
 LEFTDOWN = 0x0002
 LEFTUP = 0x0004
+RIGHTDOWN = 0x0008
+RIGHTUP = 0x0010
 
 
 def cursor():
@@ -66,6 +68,26 @@ def main():
         left_up()
         time.sleep(0.25)
         report("click", f"at=({int(x)},{int(y)})")
+    elif cmd == "doubleclick":
+        x, y = float(a[0]), float(a[1])
+        smooth_move(x, y)
+        time.sleep(0.1)
+        for _ in range(2):
+            left_down()
+            time.sleep(0.04)
+            left_up()
+            time.sleep(0.08)
+        time.sleep(0.25)
+        report("doubleclick", f"at=({int(x)},{int(y)})")
+    elif cmd == "rightclick":
+        x, y = float(a[0]), float(a[1])
+        smooth_move(x, y)
+        time.sleep(0.12)
+        u.mouse_event(RIGHTDOWN, 0, 0, 0, 0)
+        time.sleep(0.06)
+        u.mouse_event(RIGHTUP, 0, 0, 0, 0)
+        time.sleep(0.45)
+        report("rightclick", f"at=({int(x)},{int(y)})")
     elif cmd == "move":
         smooth_move(float(a[0]), float(a[1]))
         time.sleep(0.1)

@@ -281,6 +281,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Lightweight tick used while hidden in the tray: only updates tray-facing status.</summary>
+    public void OnHiddenTick()
+    {
+        _controller.Tick();
+        if (_controller.State != _lastUiState)
+        {
+            _lastUiState = _controller.State;
+        }
+
+        if (_lastUiState is CountdownState.Running or CountdownState.Cancelling or CountdownState.Finishing)
+        {
+            UpdateMiniStatus();
+        }
+    }
+
+    /// <summary>Re-synchronises every displayed property after the window becomes visible again.</summary>
+    public void Resync() => SyncFromController();
+
     public void ShowCloseConfirm()
     {
         if (IsRunning)
@@ -476,11 +494,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         else if (_lastUiState == CountdownState.Idle)
         {
             RefreshIdlePreview();
+            UpdateMiniStatus();
+        }
+        else
+        {
+            UpdateMiniStatus();
         }
 
         RaiseCommandStates();
         RaiseFooterProperties();
-        UpdateMiniStatus();
     }
 
     private void UpdateRunningDisplay()
@@ -496,7 +518,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ProgressPercent = 100.0;
             ProgressLeftText = "已进行 100%";
             ProgressRightText = "正在关机";
-            UpdateMiniStatus();
+            UpdateMiniStatus(snapshot);
             return;
         }
 
@@ -507,18 +529,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ProgressPercent = snapshot.Progress * 100.0;
         ProgressLeftText = $"已进行 {(int)Math.Round(ProgressPercent)}%";
         ProgressRightText = "剩 " + FormatBriefRemaining(snapshot.Remaining);
-        UpdateMiniStatus();
+        UpdateMiniStatus(snapshot);
     }
 
-    private void UpdateMiniStatus()
+    private void UpdateMiniStatus(CountdownSnapshot? snapshot = null)
     {
         var state = _controller.State;
-        var remaining = state is CountdownState.Running or CountdownState.Cancelling or CountdownState.Finishing
-            ? _controller.GetSnapshot().Remaining
-            : TimeSpan.Zero;
+        var snap = snapshot ?? _controller.GetSnapshot();
         IsMiniSceneActive = MiniSceneRules.SceneFor(state) == MiniScene.Active;
-        MiniStatusText = MiniSceneRules.Tooltip(state, remaining);
-        MiniProgressFraction = MiniSceneRules.ProgressFraction(state, _progressPercent);
+        MiniStatusText = MiniSceneRules.Tooltip(state, snap.Remaining);
+        MiniProgressFraction = MiniSceneRules.ProgressFraction(state, snap.Progress * 100.0);
     }
 
     private void RefreshIdlePreview()

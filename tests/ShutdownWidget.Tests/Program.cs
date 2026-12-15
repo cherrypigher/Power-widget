@@ -17,6 +17,7 @@ internal static class Program
         tests.AddRange(FormattingAndRulesTests.All());
         tests.AddRange(WindowsShutdownServiceTests.All());
         tests.AddRange(MiniWidgetTests.All());
+        tests.AddRange(LifecycleTests.All());
 
         var passed = 0;
         var failed = 0;

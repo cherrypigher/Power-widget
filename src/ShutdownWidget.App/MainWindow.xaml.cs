@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,6 +28,8 @@ public partial class MainWindow : Window
     private readonly MiniPerfProbe _perfProbe;
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _timer;
+    private readonly CountdownController _controller;
+    private readonly DoubleCollection _ringDash = new() { 1, 1 };
     private DispatcherTimer? _perfWarmupTimer;
     private readonly Storyboard _miniIdleStoryboard;
     private readonly Storyboard _miniActiveStoryboard;
@@ -38,6 +41,7 @@ public partial class MainWindow : Window
     private IntPtr _hwnd;
 
     private bool _allowClose;
+    private bool _hiddenToTray;
     private bool _initialPlacementDone;
     private bool _loaded;
     private bool _isMini;
@@ -57,6 +61,7 @@ public partial class MainWindow : Window
         MiniPerfProbe.MarkStartup("window_ctor_begin");
         InitializeComponent();
         MiniPerfProbe.MarkStartup("window_xaml_initialized");
+        MiniRingArc.StrokeDashArray = _ringDash;
 
         _miniIdleStoryboard = (Storyboard)FindResource("MiniIdleStoryboard");
         _miniActiveStoryboard = (Storyboard)FindResource("MiniActiveStoryboard");
@@ -68,13 +73,27 @@ public partial class MainWindow : Window
 
         var clock = new SystemClock();
         var shutdownService = new WindowsShutdownService(new SystemProcessRunner(), message => _logger.Info(message));
-        var controller = new CountdownController(clock, shutdownService);
-        controller.StateChanged += (_, _) =>
-            _logger.Info($"state={controller.State} deadlineUtc={controller.DeadlineUtc:O}");
+        _controller = new CountdownController(clock, shutdownService);
+        _controller.StateChanged += (_, _) =>
+        {
+            _logger.Info($"state={_controller.State} deadlineUtc={_controller.DeadlineUtc:O}");
+            if (_loaded)
+            {
+                RescheduleTimer();
+                UpdatePerfState();
+            }
+        };
 
-        _viewModel = new MainViewModel(controller, clock);
+        _viewModel = new MainViewModel(_controller, clock);
         _viewModel.IsTopmost = _settings.Topmost;
         _viewModel.CloseRequested += OnCloseRequested;
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.MiniStatusText))
+            {
+                UpdateTrayText();
+            }
+        };
         DataContext = _viewModel;
 
         Topmost = _settings.Topmost;
@@ -82,7 +101,7 @@ public partial class MainWindow : Window
         ComputeInitialAnchor();
         EnterMiniInitial();
 
-        _timer = new DispatcherTimer(DispatcherPriority.Render)
+        _timer = new DispatcherTimer(DispatcherPriority.Normal)
         {
             Interval = TimeSpan.FromMilliseconds(250),
         };
@@ -96,9 +115,18 @@ public partial class MainWindow : Window
 
     public void ShowWidget()
     {
-        if (!IsVisible)
+        var wasHidden = _hiddenToTray;
+        if (wasHidden)
+        {
+            _perfProbe.BeginInteraction("show_from_tray");
+            _hiddenToTray = false;
+            Show();
+            _viewModel.Resync();
+        }
+        else if (!IsVisible)
         {
             Show();
+            _viewModel.Resync();
         }
 
         if (WindowState == WindowState.Minimized)
@@ -111,38 +139,42 @@ public partial class MainWindow : Window
             ExpandFromMini();
         }
 
+        RescheduleTimer();
+        UpdateTrayText();
+        UpdatePerfState();
         Activate();
+        if (wasHidden)
+        {
+            _logger.Info($"mode=tray-shown visible={(IsVisible ? 1 : 0)}");
+        }
     }
 
     public void RequestExit()
     {
-        if (_isMini)
+        if (_hiddenToTray)
         {
-            if (_viewModel.IsRunning)
+            if (!_viewModel.IsRunning)
             {
-                ExpandFromMini();
-                _viewModel.ShowCloseConfirm();
-                Activate();
+                _allowClose = true;
+                Close();
                 return;
             }
 
-            _allowClose = true;
-            Close();
-            return;
+            ShowWidget();
         }
-
-        if (!IsVisible)
+        else if (!IsVisible)
         {
             Show();
-        }
-
-        if (WindowState == WindowState.Minimized)
-        {
-            WindowState = WindowState.Normal;
+            _viewModel.Resync();
         }
 
         if (_viewModel.IsRunning)
         {
+            if (_isMini)
+            {
+                ExpandFromMini();
+            }
+
             _viewModel.ShowCloseConfirm();
             Activate();
             return;
@@ -177,8 +209,9 @@ public partial class MainWindow : Window
         MiniPerfProbe.MarkStartup("loaded_begin");
         SetupTrayIcon();
         MiniPerfProbe.MarkStartup("tray_ready");
-        _timer.Start();
         _loaded = true;
+        UpdateTrayText();
+        RescheduleTimer();
         // Let startup/JIT settle before opening the steady-state perf episode.
         _perfWarmupTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -198,7 +231,19 @@ public partial class MainWindow : Window
 
     private void UpdatePerfState()
     {
-        if (_perfWarmupTimer is not null || !_loaded || !IsVisible)
+        if (_perfWarmupTimer is not null)
+        {
+            _perfProbe.SetState(null);
+            return;
+        }
+
+        if (_hiddenToTray)
+        {
+            _perfProbe.SetState("tray-hidden");
+            return;
+        }
+
+        if (!_loaded || !IsVisible)
         {
             _perfProbe.SetState(null);
             return;
@@ -270,6 +315,8 @@ public partial class MainWindow : Window
         _activeMiniScene = null;
         SyncMiniScene(force: true);
         UpdateMiniProgress(force: true);
+        RescheduleTimer();
+        UpdateTrayText();
         _logger.Info(
             $"mode=mini left={Left:F0} top={Top:F0} anchorLeft={_anchorLeft:F0} anchorTop={_anchorTop:F0}");
     }
@@ -301,6 +348,8 @@ public partial class MainWindow : Window
         MiniRoot.Visibility = Visibility.Collapsed;
         ExpandedRoot.Visibility = Visibility.Visible;
         UpdatePerfState();
+        RescheduleTimer();
+        UpdateTrayText();
         _logger.Info(
             $"mode=expanded left={Left:F0} top={Top:F0} anchorLeft={_anchorLeft:F0} anchorTop={_anchorTop:F0}");
     }
@@ -369,24 +418,56 @@ public partial class MainWindow : Window
         _ringFraction = fraction;
         var totalUnits = Math.PI * (RingDiameter - RingStroke) / RingStroke;
         var dash = Math.Max(0.0001, fraction * totalUnits);
-        MiniRingArc.StrokeDashArray = new DoubleCollection { dash, totalUnits };
+        if (_ringDash.IsFrozen)
+        {
+            MiniRingArc.StrokeDashArray = new DoubleCollection { dash, totalUnits };
+            return;
+        }
+
+        _ringDash[0] = dash;
+        _ringDash[1] = totalUnits;
     }
 
     private void OnTimerTick(object? sender, EventArgs e)
     {
-        _viewModel.OnTick();
-        if (_isMini)
+        _timer.Stop();
+        if (_hiddenToTray)
+        {
+            _viewModel.OnHiddenTick();
+        }
+        else
+        {
+            _viewModel.OnTick();
+        }
+
+        if (_isMini && !_hiddenToTray)
         {
             SyncMiniScene(force: false);
             UpdateMiniProgress(force: false);
         }
 
+        UpdateTrayText();
         UpdatePerfState();
+        RescheduleTimer();
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (!_allowClose && _viewModel.IsRunning)
+        if (_allowClose)
+        {
+            SaveWindowState();
+            return;
+        }
+
+        if (_notifyIcon is not null)
+        {
+            // X / Alt+F4 / WM_CLOSE: keep running in the tray (also while a countdown is active).
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+
+        if (_viewModel.IsRunning)
         {
             e.Cancel = true;
             if (_isMini)
@@ -400,6 +481,111 @@ public partial class MainWindow : Window
         }
 
         SaveWindowState();
+    }
+
+    private void HideToTray()
+    {
+        if (_hiddenToTray)
+        {
+            return;
+        }
+
+        if (_notifyIcon is null)
+        {
+            RequestExit();
+            return;
+        }
+
+        var sw = Stopwatch.StartNew();
+        _hiddenToTray = true;
+        _timer.Stop();
+        _miniDragging = false;
+        _suppressNextMiniClick = false;
+        if (_isMini)
+        {
+            var anchor = WidgetPlacement.AnchorFromMiniWindow(Left, Top);
+            var clamped = ClampExpanded(anchor.Left, anchor.Top);
+            _anchorLeft = clamped.Left;
+            _anchorTop = clamped.Top;
+        }
+
+        StopMiniStoryboards();
+        _activeMiniScene = null;
+        Hide();
+        sw.Stop();
+        MiniPerfProbe.RecordInteractionNow("hide_to_tray", sw.Elapsed.TotalMilliseconds);
+        UpdatePerfState();
+        SaveWindowState();
+        UpdateTrayText();
+        RescheduleTimer();
+        _logger.Info($"mode=tray-hidden left={Left:F0} top={Top:F0}");
+        ShowTrayHintOnce();
+    }
+
+    private void ShowTrayHintOnce()
+    {
+        if (_settings.TrayHintShown || _notifyIcon is null)
+        {
+            return;
+        }
+
+        _settings.TrayHintShown = true;
+        SaveWindowState();
+        try
+        {
+            _notifyIcon.BalloonTipTitle = "定时关机";
+            _notifyIcon.BalloonTipText = "已最小化到托盘，倒计时继续运行；右键托盘图标可退出。";
+            _notifyIcon.ShowBalloonTip(3000);
+            _logger.Info("tray hint shown");
+        }
+        catch (Exception ex)
+        {
+            _logger.Info($"tray hint failed: {ex.Message}");
+        }
+    }
+
+    private void RescheduleTimer()
+    {
+        _timer.Stop();
+        if (!_loaded)
+        {
+            return;
+        }
+
+        var delay = TickScheduler.NextDelayMs(_hiddenToTray, _isMini, _controller.State, DateTime.Now);
+        if (delay is { } ms)
+        {
+            _timer.Interval = TimeSpan.FromMilliseconds(ms);
+            _timer.Start();
+        }
+    }
+
+    private void UpdateTrayText()
+    {
+        if (_notifyIcon is null)
+        {
+            return;
+        }
+
+        var text = _viewModel.MiniStatusText.Replace(" · 点击展开", string.Empty);
+        if (text.Length > 63)
+        {
+            text = text.Substring(0, 63);
+        }
+
+        if (_notifyIcon.Text == text)
+        {
+            return;
+        }
+
+        try
+        {
+            _notifyIcon.Text = text;
+        }
+        catch
+        {
+            // NotifyIcon.Text rejects oversize strings on some shells; never fail the UI over it.
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -465,7 +651,7 @@ public partial class MainWindow : Window
         CollapseToMini();
     }
 
-    private void CloseButton_Click(object sender, RoutedEventArgs e) => RequestExit();
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => HideToTray();
 
     private void MiniButton_Click(object sender, RoutedEventArgs e)
     {

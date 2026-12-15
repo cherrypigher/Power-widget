@@ -159,7 +159,7 @@ function Dismiss-Notice {
 }
 
 function Invoke-TrayAction([string]$action) {
-    $out = & python (Join-Path $root 'tools\tray.py') $action 2>&1
+    $out = & (Join-Path $root 'tools\tray.ps1') -Action $action 2>&1
     $out | ForEach-Object { Log ("  tray: " + $_) }
     return ($LASTEXITCODE -eq 0)
 }
