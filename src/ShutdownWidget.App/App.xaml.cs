@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using ShutdownWidget.App.Services;
 
 namespace ShutdownWidget.App;
 
@@ -15,6 +16,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        MiniPerfProbe.MarkStartup("on_startup");
         base.OnStartup(e);
 
         _instanceMutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
@@ -28,9 +30,12 @@ public partial class App : Application
         }
 
         ShutdownMode = ShutdownMode.OnMainWindowClose;
+        MiniPerfProbe.MarkStartup("before_window_ctor");
         var window = new MainWindow();
+        MiniPerfProbe.MarkStartup("after_window_ctor");
         MainWindow = window;
         window.Show();
+        MiniPerfProbe.MarkStartup("after_window_show");
     }
 
     protected override void OnExit(ExitEventArgs e)

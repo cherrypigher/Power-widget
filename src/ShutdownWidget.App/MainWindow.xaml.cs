@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly MiniPerfProbe _perfProbe;
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _timer;
+    private DispatcherTimer? _perfWarmupTimer;
     private readonly Storyboard _miniIdleStoryboard;
     private readonly Storyboard _miniActiveStoryboard;
 
@@ -53,7 +54,9 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        MiniPerfProbe.MarkStartup("window_ctor_begin");
         InitializeComponent();
+        MiniPerfProbe.MarkStartup("window_xaml_initialized");
 
         _miniIdleStoryboard = (Storyboard)FindResource("MiniIdleStoryboard");
         _miniActiveStoryboard = (Storyboard)FindResource("MiniActiveStoryboard");
@@ -86,6 +89,7 @@ public partial class MainWindow : Window
         _timer.Tick += OnTimerTick;
 
         Loaded += OnLoaded;
+        ContentRendered += (_, _) => MiniPerfProbe.MarkStartup("content_rendered");
         Closing += OnClosing;
         Closed += OnClosed;
     }
@@ -150,6 +154,7 @@ public partial class MainWindow : Window
 
     protected override void OnSourceInitialized(EventArgs e)
     {
+        MiniPerfProbe.MarkStartup("source_initialized");
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         _hwndSource = HwndSource.FromHwnd(_hwnd);
@@ -169,16 +174,44 @@ public partial class MainWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        MiniPerfProbe.MarkStartup("loaded_begin");
         SetupTrayIcon();
+        MiniPerfProbe.MarkStartup("tray_ready");
         _timer.Start();
         _loaded = true;
-        if (_isMini && _activeMiniScene is { } scene)
+        // Let startup/JIT settle before opening the steady-state perf episode.
+        _perfWarmupTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            _perfProbe.SetScene(scene);
-        }
+            Interval = TimeSpan.FromMilliseconds(1500),
+        };
+        _perfWarmupTimer.Tick += (_, _) =>
+        {
+            _perfWarmupTimer?.Stop();
+            _perfWarmupTimer = null;
+            UpdatePerfState();
+        };
+        _perfWarmupTimer.Start();
 
         _logger.Info(
             $"app started pid={Environment.ProcessId} mode={(_isMini ? "mini" : "expanded")} left={Left:F0} top={Top:F0} anchorLeft={_anchorLeft:F0} anchorTop={_anchorTop:F0} topmost={Topmost}");
+    }
+
+    private void UpdatePerfState()
+    {
+        if (_perfWarmupTimer is not null || !_loaded || !IsVisible)
+        {
+            _perfProbe.SetState(null);
+            return;
+        }
+
+        if (_isMini)
+        {
+            _perfProbe.SetState(_viewModel.IsMiniSceneActive ? "mini-active" : "mini-idle");
+        }
+        else
+        {
+            _perfProbe.SetState(_viewModel.IsRunViewVisible ? "expanded-active" : "expanded-idle");
+        }
     }
 
     private void EnterMiniInitial()
@@ -251,7 +284,7 @@ public partial class MainWindow : Window
         _isMini = false;
         _miniDragging = false;
         _suppressNextMiniClick = false;
-        _perfProbe.SetScene(null);
+        UpdatePerfState();
         StopMiniStoryboards();
         _activeMiniScene = null;
         _ringFraction = -1;
@@ -267,6 +300,7 @@ public partial class MainWindow : Window
         Top = _anchorTop;
         MiniRoot.Visibility = Visibility.Collapsed;
         ExpandedRoot.Visibility = Visibility.Visible;
+        UpdatePerfState();
         _logger.Info(
             $"mode=expanded left={Left:F0} top={Top:F0} anchorLeft={_anchorLeft:F0} anchorTop={_anchorTop:F0}");
     }
@@ -288,7 +322,7 @@ public partial class MainWindow : Window
         _activeMiniScene = scene;
         if (_loaded)
         {
-            _perfProbe.SetScene(scene);
+            UpdatePerfState();
         }
 
         StopMiniStoryboards();
@@ -346,6 +380,8 @@ public partial class MainWindow : Window
             SyncMiniScene(force: false);
             UpdateMiniProgress(force: false);
         }
+
+        UpdatePerfState();
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -423,7 +459,11 @@ public partial class MainWindow : Window
         _logger.Info($"topmost={Topmost}");
     }
 
-    private void MinimizeButton_Click(object sender, RoutedEventArgs e) => CollapseToMini();
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        _perfProbe.BeginInteraction("collapse");
+        CollapseToMini();
+    }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => RequestExit();
 
@@ -440,6 +480,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        _perfProbe.BeginInteraction("expand");
         ExpandFromMini();
     }
 
