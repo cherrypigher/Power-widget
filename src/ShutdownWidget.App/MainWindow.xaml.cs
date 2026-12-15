@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private IntPtr _hwnd;
 
     private bool _allowClose;
+    private bool _expandedContentLoaded;
     private bool _hiddenToTray;
     private bool _initialPlacementDone;
     private bool _loaded;
@@ -116,10 +117,16 @@ public partial class MainWindow : Window
     public void ShowWidget()
     {
         var wasHidden = _hiddenToTray;
+        _logger.Info($"showwidget begin hidden={wasHidden} mini={_isMini} loaded={_expandedContentLoaded} visible={IsVisible}");
         if (wasHidden)
         {
             _perfProbe.BeginInteraction("show_from_tray");
             _hiddenToTray = false;
+            if (!_isMini)
+            {
+                EnsureExpandedContent();
+            }
+
             Show();
             _viewModel.Resync();
         }
@@ -207,11 +214,19 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         MiniPerfProbe.MarkStartup("loaded_begin");
-        SetupTrayIcon();
-        MiniPerfProbe.MarkStartup("tray_ready");
         _loaded = true;
         UpdateTrayText();
         RescheduleTimer();
+        // Tray icon creation is deferred until after the first frame so the mini widget appears sooner.
+        Dispatcher.BeginInvoke(
+            new Action(() =>
+            {
+                SetupTrayIcon();
+                MiniPerfProbe.MarkStartup("tray_ready");
+                UpdateTrayText();
+                RescheduleTimer();
+            }),
+            DispatcherPriority.ApplicationIdle);
         // Let startup/JIT settle before opening the steady-state perf episode.
         _perfWarmupTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -317,8 +332,53 @@ public partial class MainWindow : Window
         UpdateMiniProgress(force: true);
         RescheduleTimer();
         UpdateTrayText();
+        ScheduleExpandedUnload();
         _logger.Info(
             $"mode=mini left={Left:F0} top={Top:F0} anchorLeft={_anchorLeft:F0} anchorTop={_anchorTop:F0}");
+    }
+
+    private void EnsureExpandedContent()
+    {
+        if (_expandedContentLoaded)
+        {
+            return;
+        }
+
+        ExpandedHost.ContentTemplate = (DataTemplate)FindResource("ExpandedViewTemplate");
+        ExpandedHost.Content = _viewModel;
+        _expandedContentLoaded = true;
+        _logger.Info("expanded loaded");
+    }
+
+    private void UnloadExpandedContent()
+    {
+        if (!_expandedContentLoaded)
+        {
+            return;
+        }
+
+        ExpandedHost.Content = null;
+        ExpandedHost.ContentTemplate = null;
+        _expandedContentLoaded = false;
+        _logger.Info("expanded unloaded");
+    }
+
+    private void ScheduleExpandedUnload()
+    {
+        if (!_expandedContentLoaded)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(
+            new Action(() =>
+            {
+                if (_isMini || _hiddenToTray)
+                {
+                    UnloadExpandedContent();
+                }
+            }),
+            DispatcherPriority.Background);
     }
 
     private void ExpandFromMini()
@@ -345,6 +405,7 @@ public partial class MainWindow : Window
         Height = WidgetPlacement.ExpandedHeight;
         Left = _anchorLeft;
         Top = _anchorTop;
+        EnsureExpandedContent();
         MiniRoot.Visibility = Visibility.Collapsed;
         ExpandedRoot.Visibility = Visibility.Visible;
         UpdatePerfState();
@@ -511,9 +572,16 @@ public partial class MainWindow : Window
 
         StopMiniStoryboards();
         _activeMiniScene = null;
+        _viewModel.IsCloseConfirmVisible = false;
+        if (!_isMini)
+        {
+            EnsureExpandedContent();
+        }
+
         Hide();
         sw.Stop();
         MiniPerfProbe.RecordInteractionNow("hide_to_tray", sw.Elapsed.TotalMilliseconds);
+        ScheduleExpandedUnload();
         UpdatePerfState();
         SaveWindowState();
         UpdateTrayText();
@@ -603,6 +671,7 @@ public partial class MainWindow : Window
         SaveWindowState();
         DisposeTrayIcon();
         _logger.Info("app closed");
+        _logger.Dispose();
     }
 
     private void SaveWindowState()

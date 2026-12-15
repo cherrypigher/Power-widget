@@ -105,8 +105,28 @@ try {
     $null = Invoke-Mouse 'rightclick' $ic[0] $ic[1]
     $item = Find-MenuItem $itemName
     if (-not $item) { throw "tray menu item not found: $itemName" }
-    $mc = Get-Center $item
-    Write-Output ("menu item: [" + $item.Current.Name + "] center=(" + $mc[0] + "," + $mc[1] + ")")
+    # Pull the cursor off the tray icon: Windows 11 keeps its XAML icon tooltip popup above the WinForms menu for a
+    # few seconds, and that popup swallows clicks aimed at the item center. Then verify the hit-test before clicking.
+    $null = Invoke-Mouse 'move' 640 400
+    $ir = $item.Current.BoundingRectangle
+    $candidates = @(
+        @([int]($ir.Left + $ir.Width / 2), [int]($ir.Top + $ir.Height / 2)),
+        @([int]($ir.Left + 24), [int]($ir.Top + $ir.Height / 2))
+    )
+    $mc = $null
+    $hitLog = ''
+    foreach ($pt in $candidates) {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($sw.ElapsedMilliseconds -lt 2500) {
+            $o = & $python (Join-Path $PSScriptRoot 'whois.py') 'hit' $pt[0] $pt[1] 'WindowsForms10' '#32768' 2>&1
+            if ($LASTEXITCODE -eq 0) { $mc = $pt; break }
+            $hitLog = ($o -join ' ')
+            Start-Sleep -Milliseconds 120
+        }
+        if ($mc) { break }
+    }
+    if (-not $mc) { throw ("menu item is covered by another window: " + $hitLog) }
+    Write-Output ("menu item: [" + $item.Current.Name + "] click=(" + $mc[0] + "," + $mc[1] + ")")
     $null = Invoke-Mouse 'click' $mc[0] $mc[1]
     Start-Sleep -Milliseconds 400
     exit 0

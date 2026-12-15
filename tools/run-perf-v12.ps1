@@ -167,6 +167,9 @@ function Invoke-TrayAction([string]$action) {
 function Start-WidgetRun([int]$run) {
     Stop-WidgetProcesses
     if (Test-Path -LiteralPath $appDataDir) { Remove-Item -LiteralPath $appDataDir -Recurse -Force }
+    # Pre-seed TrayHintShown so the one-time tray hint toast does not overlap automated tray clicks.
+    New-Item -ItemType Directory -Force $appDataDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $appDataDir 'settings.json') -Value '{"TrayHintShown": true}' -Encoding UTF8
     $cleanDir = Join-Path $env:TEMP ("sw-perf-clean-" + $PID + "-" + $run)
     $script:cleanDir = $cleanDir
     if (Test-Path -LiteralPath $cleanDir) { Remove-Item -LiteralPath $cleanDir -Recurse -Force }
@@ -242,10 +245,12 @@ try {
             $ok = Invoke-TrayAction 'show'
             Assert-True $ok 'tray show action succeeded'
             $showMs = Wait-Visible $true 5000
-            Start-Sleep -Milliseconds 800
+            Start-Sleep -Milliseconds 1100
             Log ("  show_visible_true_ms=" + $showMs)
             Assert-True ((Get-WidgetProcesses).Count -eq 1) 'still single process after showing from tray'
-            Assert-True ((Texts).IndexOf('距离关机', [System.StringComparison]::Ordinal) -ge 0) 'expanded idle visible after tray show'
+            $afterShowTexts = Texts
+            Log ("  after tray show texts: " + $afterShowTexts)
+            Assert-True ($afterShowTexts.IndexOf('距离关机', [System.StringComparison]::Ordinal) -ge 0) 'expanded idle visible after tray show'
 
             Log "  -> exit via tray menu 退出"
             $ok = Invoke-TrayAction 'exit'

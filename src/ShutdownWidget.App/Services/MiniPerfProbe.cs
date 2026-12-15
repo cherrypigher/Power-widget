@@ -341,6 +341,7 @@ public sealed class MiniPerfProbe : IDisposable
         {
             try
             {
+                process.Refresh();
                 _ws = process.WorkingSet64;
                 _privateBytes = process.PrivateMemorySize64;
                 _gcHeap = GC.GetTotalMemory(forceFullCollection: false);
@@ -409,6 +410,19 @@ public sealed class MiniPerfProbe : IDisposable
             lines.Add("max_ms=" + (frameCount > 0 ? sorted[^1].ToString("F3", CultureInfo.InvariantCulture) : "0"));
             lines.Add("over_33ms_frames=" + sorted.Count(v => v > 33.0).ToString(CultureInfo.InvariantCulture));
             lines.Add("over_66ms_frames=" + sorted.Count(v => v > 66.0).ToString(CultureInfo.InvariantCulture));
+            lines.Add("frame_hist=" + string.Join(",", new[]
+            {
+                sorted.Count(v => v < 6.0),
+                sorted.Count(v => v >= 6.0 && v < 11.0),
+                sorted.Count(v => v >= 11.0 && v < 15.0),
+                sorted.Count(v => v >= 15.0 && v < 18.0),
+                sorted.Count(v => v >= 18.0 && v < 25.0),
+                sorted.Count(v => v >= 25.0),
+            }.Select(c => c.ToString(CultureInfo.InvariantCulture))));
+            if (frameCount > 0)
+            {
+                lines.Add("intervals_head=" + string.Join(",", _intervals.Take(48).Select(v => v.ToString("F2", CultureInfo.InvariantCulture))));
+            }
             lines.Add("cpu_percent_one_core=" + (_wallMs > 0 ? (_cpuMs / _wallMs * 100.0).ToString("F1", CultureInfo.InvariantCulture) : "0.0"));
             lines.Add("cpu_ms=" + _cpuMs.ToString("F1", CultureInfo.InvariantCulture));
             lines.Add("allocated_bytes_per_s=" + (_wallMs > 0 ? ((_allocEnd - _allocStart) / (_wallMs / 1000.0)).ToString("F0", CultureInfo.InvariantCulture) : "0"));
