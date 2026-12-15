@@ -4,6 +4,9 @@
 $root = 'D:\开关机小组件'
 $acc = Join-Path $root 'docs\acceptance'
 $cleanDir = Join-Path $env:TEMP 'sw-accept-clean'
+if (Test-Path -LiteralPath $cleanDir) { Remove-Item -LiteralPath $cleanDir -Recurse -Force }
+New-Item -ItemType Directory -Path $cleanDir -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'dist\定时关机.exe') -Destination (Join-Path $cleanDir '定时关机.exe') -Force
 $exe = Join-Path $cleanDir '定时关机.exe'
 $logFile = Join-Path $env:LOCALAPPDATA 'ShutdownWidget\logs\app.log'
 $settingsFile = Join-Path $env:LOCALAPPDATA 'ShutdownWidget\settings.json'
@@ -56,6 +59,17 @@ function ExternalAbort {
 }
 function WidgetProcessCount {
     return @(Get-Process -Name '定时关机' -ErrorAction SilentlyContinue).Count
+}
+function Test-WidgetVisible {
+    $p = Get-Process -Name '定时关机' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $p) { return $false }
+    return ($p.MainWindowHandle -ne [IntPtr]::Zero)
+}
+function Tray([string]$action) {
+    $o = & (Join-Path $root 'tools\tray.ps1') -Action $action 2>&1
+    $code = $LASTEXITCODE
+    Log ("  tray " + $action + " -> exit=" + $code + " " + (($o | ForEach-Object { "$_" }) -join ' | '))
+    if ($code -ne 0) { throw ("tray action failed: " + $action) }
 }
 function Wait-Widget([int]$seconds = 10) {
     $deadline = (Get-Date).AddSeconds($seconds)
@@ -117,7 +131,7 @@ function Get-SettingNumber([string]$json, [string]$name) {
 function Compress-Json([string]$json) { return ($json -replace "`r?`n", ' ' -replace '\s+', ' ') }
 
 try {
-    Log "================ ACCEPTANCE RUN v1.1 (real packaged exe, safe tests only) ================"
+    Log "================ ACCEPTANCE RUN v1.2 (real packaged exe, safe tests only) ================"
     Log ("exe: " + $exe)
     Log ("app data log: " + $logFile)
     Log ("settings: " + $settingsFile)
@@ -126,8 +140,9 @@ try {
     Log ("  clean folder files: " + (($cleanFiles | ForEach-Object { $_.Name + '(' + $_.Length + ')' }) -join ', '))
     Assert-True ($cleanFiles.Count -eq 1) 'clean folder contains only the single exe'
     $appDataDir = Join-Path $env:LOCALAPPDATA 'ShutdownWidget'
+    if (Test-Path -LiteralPath $appDataDir) { Remove-Item -LiteralPath $appDataDir -Recurse -Force }
     Assert-True (-not (Test-Path -LiteralPath $appDataDir)) 'app data folder removed before launch (true first run)'
-    Remove-Item Env:SHUTDOWNWIDGET_PERF_LOG -ErrorAction SilentlyContinue
+    $env:SHUTDOWNWIDGET_PERF_LOG = ''
 
     # ---------- Launch (default mini circle) ----------
     Log "[LAUNCH] Start-Process packaged exe (clean state) -> expect default mini circle"
@@ -511,14 +526,51 @@ try {
     Log ("  external shutdown.exe /a after recovery: exit=" + $code + " (expect 1116)")
     Assert-True ($code -eq 1116) 'T5 no OS plan remains'
 
-    # ---------- T6 close confirm -> cancel & exit ----------
-    Log "[T6] Close while running -> cancel shutdown and exit"
+    # ---------- T6 close while running -> hide to tray; tray exit -> confirm -> cancel & exit ----------
+    Log "[T6] Close while running -> hides to tray; tray exit asks to cancel and exit"
     $lc = LogCount
     Invoke-Btn '开始倒计时'
     Start-Sleep -Milliseconds 1400
+    Assert-Contains (Texts) '关机倒计时中' 'T6 countdown running before close'
     Invoke-Btn '关闭'
-    Start-Sleep -Milliseconds 600
-    Assert-Contains (Buttons) '取消关机并退出' 'T6 overlay present'
+    Start-Sleep -Milliseconds 900
+    $cnt = WidgetProcessCount
+    Log ("  process count after close while running: " + $cnt + " visible=" + (Test-WidgetVisible))
+    Assert-True ($cnt -eq 1) 'T6 close while running keeps the process alive in tray'
+    Assert-True (-not (Test-WidgetVisible)) 'T6 window hidden to tray'
+    $nl = NewLog $lc
+    Log ("  new app.log: " + ($nl -replace "`r?`n", ' || '))
+    Assert-Contains $nl 'mode=tray-hidden' 'T6 hide logged'
+    Assert-Contains $nl 'tray hint shown' 'E1 first hide shows the tray balloon hint once'
+    Assert-NotContains $nl 'exec: shutdown.exe /a' 'T6 close while running did not cancel the plan'
+    Shot '24-tray-hint-balloon.png' 'full'
+    Start-Sleep -Milliseconds 3800
+    Log "  tray menu exit while hidden+running -> reveals widget with confirm overlay"
+    $lc = LogCount
+    Tray 'exit'
+    Start-Sleep -Milliseconds 900
+    Assert-True (Test-WidgetVisible) 'T6 tray exit reveals the widget'
+    $b = Buttons; $t = Texts
+    Log ("  after tray exit buttons: " + $b)
+    Log ("  after tray exit texts: " + $t)
+    Assert-Contains $b '继续倒计时' 'T6 tray exit while running shows keep-running button'
+    Assert-Contains $b '取消关机并退出' 'T6 tray exit while running shows confirm exit button'
+    Assert-Contains $t '要取消关机并关闭吗？' 'T6 confirm overlay title'
+    Shot '25-tray-exit-confirm-running.png' 'card'
+    Log "  keep-running closes the overlay and resumes the countdown"
+    Invoke-Btn '继续倒计时'
+    Start-Sleep -Milliseconds 700
+    $b = Buttons; $t = Texts
+    Assert-NotContains $b '继续倒计时' 'T6 overlay dismissed by keep-running'
+    Assert-Contains $t '关机倒计时中' 'T6 countdown continues after keep-running'
+    $nl = NewLog $lc
+    Log ("  new app.log: " + ($nl -replace "`r?`n", ' || '))
+    Assert-Contains $nl 'mode=tray-shown' 'T6 tray exit reveal logged'
+    Log "  tray exit again -> confirm cancel and exit"
+    $lc = LogCount
+    Tray 'exit'
+    Start-Sleep -Milliseconds 800
+    Assert-Contains (Buttons) '取消关机并退出' 'T6 overlay present again'
     Invoke-Btn '取消关机并退出'
     Start-Sleep -Milliseconds 2200
     $cnt = WidgetProcessCount
@@ -560,13 +612,24 @@ try {
 
     Log "  second instance: process count stays 1 and existing mini expands"
     $lc = LogCount
+    $hotSw = [System.Diagnostics.Stopwatch]::StartNew()
     Start-Process -FilePath $exe | Out-Null
-    Start-Sleep -Milliseconds 1800
+    $hotMs = -1
+    while ($hotSw.ElapsedMilliseconds -lt 5000) {
+        try {
+            $probeRect = Get-Rect
+            if ($probeRect.Width -ge 620) { $hotMs = $hotSw.ElapsedMilliseconds; break }
+        } catch { }
+        Start-Sleep -Milliseconds 20
+    }
+    Log ("  hot_start_second_launch_to_expanded_ms=" + $hotMs + " (poll via rect.py, includes second process launch)")
+    Start-Sleep -Milliseconds 300
     $cnt = WidgetProcessCount
     Log ("  process count after launching second instance: " + $cnt)
     Assert-True ($cnt -eq 1) 'T7 single instance (second launch exited)'
     $rs = Get-Rect
     Log ("  rect after second launch: " + (Format-Rect $rs))
+    Assert-True ($hotMs -ge 0) 'T7 second launch expands existing widget'
     Assert-Near $rs.Width 630 2 'T7 second launch expands existing widget'
     Assert-Near $rs.Height 810 2 'T7 second launch expands existing widget (height)'
     $nl = NewLog $lc
@@ -606,21 +669,50 @@ try {
     Assert-True $dragOk 'T7 drag moved expanded window by (-100, +70) within tolerance'
     $rDrag = Get-Rect
 
-    Log "  idle close -> exit immediately, persist dragged position"
+    Log "  idle close (X) -> hides to tray, persists position, process stays"
     $lc = LogCount
     Invoke-Btn '关闭'
-    Start-Sleep -Milliseconds 2000
+    Start-Sleep -Milliseconds 900
     $cnt = WidgetProcessCount
-    Log ("  process count after idle close: " + $cnt)
-    Assert-True ($cnt -eq 0) 'T7 idle close exits app immediately'
+    Log ("  process count after idle close: " + $cnt + " visible=" + (Test-WidgetVisible))
+    Assert-True ($cnt -eq 1) 'T7 idle close keeps the process alive in tray'
+    Assert-True (-not (Test-WidgetVisible)) 'T7 window hidden after idle close'
     $nl = NewLog $lc
     Log ("  new app.log: " + ($nl -replace "`r?`n", ' || '))
-    Assert-Contains $nl 'app closed' 'T7 idle close logged app closed'
+    Assert-Contains $nl 'mode=tray-hidden' 'T7 idle close logged hide to tray'
+    Assert-NotContains $nl 'app closed' 'T7 idle close did not exit'
+    $s = Read-Settings
+    Log ("  settings.json after hide: " + (Compress-Json $s))
+    $sLeft = Get-SettingNumber $s 'Left'; $sTop = Get-SettingNumber $s 'Top'
+    Assert-Near $sLeft ($rDrag.Left / 1.5) 1.2 'T7 hide persisted dragged Left'
+    Assert-Near $sTop ($rDrag.Top / 1.5) 1.2 'T7 hide persisted dragged Top'
+    Assert-Contains $s '"TrayHintShown": true' 'T7 tray hint not repeated on later hides'
+    Log "  tray show -> widget visible again with idle view"
+    $lc = LogCount
+    Tray 'show'
+    Start-Sleep -Milliseconds 900
+    Assert-True (Test-WidgetVisible) 'E3 tray show makes the widget visible again'
+    $t = Texts; Log ("  after tray show texts: " + $t)
+    Assert-Contains $t '待设定' 'T7 tray show restores the expanded idle view'
+    $nl = NewLog $lc
+    Log ("  new app.log: " + ($nl -replace "`r?`n", ' || '))
+    Assert-Contains $nl 'mode=tray-shown' 'T7 tray show logged'
+    Shot '26-tray-shown-idle.png' 'card'
+    Log "  tray exit (idle) -> process exits"
+    $lc = LogCount
+    Tray 'exit'
+    Start-Sleep -Milliseconds 2000
+    $cnt = WidgetProcessCount
+    Log ("  process count after tray exit: " + $cnt)
+    Assert-True ($cnt -eq 0) 'E4 tray exit while idle exits the process'
+    $nl = NewLog $lc
+    Log ("  new app.log: " + ($nl -replace "`r?`n", ' || '))
+    Assert-Contains $nl 'app closed' 'T7 tray exit logged app closed'
     $s = Read-Settings
     Log ("  settings.json final: " + (Compress-Json $s))
     $sLeft = Get-SettingNumber $s 'Left'; $sTop = Get-SettingNumber $s 'Top'
-    Assert-Near $sLeft ($rDrag.Left / 1.5) 1.2 'T7 closed position Left ~ dragged window left'
-    Assert-Near $sTop ($rDrag.Top / 1.5) 1.2 'T7 closed position Top ~ dragged window top'
+    Assert-Near $sLeft ($rDrag.Left / 1.5) 1.2 'T7 final position Left ~ dragged window left'
+    Assert-Near $sTop ($rDrag.Top / 1.5) 1.2 'T7 final position Top ~ dragged window top'
     Assert-Contains $s '"Topmost": true' 'T7 topmost saved true'
 
     Copy-Item -LiteralPath $logFile -Destination (Join-Path $acc 'app-log.txt') -Force
